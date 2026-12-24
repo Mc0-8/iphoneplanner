@@ -23,6 +23,7 @@ Planner: an offline iPhone study planner (timetable/scheduler, tasks, notes, fla
 | `js/notes-format.js` | Note text format: light Markdown, task links, flashcards (`splitCards`/`joinCards`/`flashcards`), blanks, quiz items, answer checking |
 | `js/screens/*.js` | One file per screen or sheet: `today`, `week`, `day-view`, `study`, `tasks`, `notes`, `review`, `quiz`, `flip` (big flip flashcards, box bar), `focus`, `habits`, `stats`, `settings`, `search`, `schedule`, `spare`, `lists` |
 | `css/app.css` | All styles; tokens on `:root` (`--accent`, `--text`, `--text-2`, `--divider`, `--surface`, `--surface-2`, `--shadow`, `--radius`, `--radius-lg`, `--s1..`). Lists (`.rows`) render as rounded cards; "Refresh (0.9)" section at the end overrides older rules |
+| `css/screens.css` | Everything that adapts to the screen: small phone, tablet (sheets become centred windows), phone sideways (tabs on the left), computer ≥1000px (sidebar, two columns via `.cols` > `.col-main` + `.col-side`), big monitor. `isWide()` in `js/ui.js` uses the same 1000px query |
 | `test/*.test.mjs` | `node --test` from the repo root; `test/setup.mjs` fakes storage and the clock |
 | `sw.js` | Offline cache, only filled on install. **New file → add to `FILES`. Any release → bump `CACHE`** (`planner-vN`) |
 
@@ -38,5 +39,5 @@ Planner: an offline iPhone study planner (timetable/scheduler, tasks, notes, fla
 - New setting → add to `DEFAULT_SETTINGS` with a default; settings merge over defaults on load.
 - Subject colour on a row: add class `tinted` and `style="--sc:<colour>"`; CSS washes the row in that colour (`--tint` %) with a solid left edge.
 - Release: bump `VERSION` in `js/screens/settings.js`, `CACHE` in `sw.js`, and add a line to `README.md`.
-- Testing: run `node --test`; add a case for every bug fixed in the store, scheduler or note format. Check the UI headless with Playwright, serving repo files via `page.route` for `http://app.test/` (no server needed). Use an iPhone-sized viewport (390×844).
+- Testing: run `node --test`; add a case for every bug fixed in the store, scheduler or note format. Check the UI headless with Playwright, serving repo files via `page.route` for `http://app.test/` (no server needed). Use an iPhone-sized viewport (390×844), and for layout changes also 844×390, 820×1180 and 1440×900.
 - The owner merges nothing by hand: Claude opens a PR, tests it, and merges it itself.

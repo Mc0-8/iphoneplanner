@@ -1,5 +1,5 @@
 import { icon } from '../icons.js';
-import { esc, h, toast } from '../ui.js';
+import { esc, h, toast, isWide } from '../ui.js';
 import * as store from '../store.js';
 import { state } from '../store.js';
 import { dayItems, itemRow, enableListDrag } from '../block-ui.js';
@@ -33,10 +33,18 @@ export function render(el) {
         <button class="text-button" data-replan>Re-spread</button>
       </div>
     </header>
-    <div data-summary></div>
-    <div class="pager" tabindex="-1"></div>
-    <div class="pager-dots" aria-hidden="true"></div>
-    <section class="section agenda"></section>`;
+    <div class="cols">
+      <div class="col-main">
+        <div data-summary></div>
+        <div class="pager" tabindex="-1"></div>
+        <div class="pager-nav">
+          <button class="icon-button" data-turn="-1" aria-label="Previous week">${icon('caretLeft', 20)}</button>
+          <div class="pager-dots" aria-hidden="true"></div>
+          <button class="icon-button" data-turn="1" aria-label="Next week">${icon('caretRight', 20)}</button>
+        </div>
+      </div>
+      <div class="col-side"><section class="section agenda"></section></div>
+    </div>`;
 
   el.querySelector('[data-replan]').addEventListener('click', async () => {
     const wk = addDays(first, page * 7);
@@ -82,6 +90,8 @@ export function render(el) {
     page = i;
     range.textContent = `${weekRange(weeks[i])}${i === 0 ? ' · this week' : ''}`;
     [...dots.children].forEach((d, j) => d.classList.toggle('on', j === i));
+    el.querySelector('[data-turn="-1"]').disabled = i === 0;
+    el.querySelector('[data-turn="1"]').disabled = i === weeks.length - 1;
   };
   setPage(page);
   requestAnimationFrame(() => { pager.scrollLeft = page * pager.clientWidth; });
@@ -90,13 +100,19 @@ export function render(el) {
     if (i !== page && weeks[i]) setPage(i);
   }, { passive: true });
 
+  // Arrows for a mouse, which can't swipe.
+  el.querySelectorAll('[data-turn]').forEach((b) => b.addEventListener('click', () => {
+    pager.scrollTo({ left: (page + Number(b.dataset.turn)) * pager.clientWidth, behavior: 'smooth' });
+  }));
+
   pager.addEventListener('click', (e) => {
     const cell = e.target.closest('[data-day]');
     if (!cell) return;
     selected = cell.dataset.day;
     pager.querySelectorAll('[data-day]').forEach((c) => c.setAttribute('aria-pressed', c.dataset.day === selected));
     drawAgenda(el.querySelector('.agenda'));
-    if (selected >= today) openDayView(selected, cell);
+    // On a wide screen the day's list is already beside the calendar; "Open day" opens the full view.
+    if (selected >= today && !isWide()) openDayView(selected, cell);
   });
 
   drawAgenda(el.querySelector('.agenda'));

@@ -48,6 +48,10 @@ export function render(el) {
     return;
   }
 
+  const cols = h('<div class="cols"><div class="col-main"></div><div class="col-side"></div></div>');
+  const [main, side] = cols.children;
+  el.append(cols);
+
   const week = h(`
     <section class="section">
       <div class="section-head"><h2>This week</h2><span class="count">${st ? `${st}-day streak` : ''}</span></div>
@@ -67,7 +71,7 @@ export function render(el) {
         </div>
       </li>`));
   }
-  el.append(week);
+  main.append(week);
 
   const list = h(`
     <section class="section">
@@ -86,9 +90,8 @@ export function render(el) {
     row.querySelector('.row-body').addEventListener('click', () => openSubjectEditor(s));
     list.querySelector('ul').append(row);
   }
-  el.append(list);
-  el.append(habitsSection());
-  el.append(statsSection());
+  main.append(list);
+  side.append(habitsSection(), statsSection());
 }
 
 const pauseText = (s) => (s.pausedUntil ? `Paused, back ${shortDate(s.pausedUntil).replace(/^(Today|Tomorrow)$/, (w) => w.toLowerCase())}` : 'Paused');

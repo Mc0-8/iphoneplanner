@@ -3,12 +3,13 @@
 // the app downloads it in the background and offers "Update" (also Settings → Check for updates).
 // Bump CACHE for every release: phones only get changed files through a new CACHE.
 
-const CACHE = 'planner-v18';
+const CACHE = 'planner-v19';
 const FILES = [
   './',
   'index.html',
   'manifest.json',
   'css/app.css',
+  'css/screens.css',
   'fonts/bricolage-grotesque.woff2',
   'fonts/plex-sans-400.woff2',
   'fonts/plex-sans-500.woff2',
