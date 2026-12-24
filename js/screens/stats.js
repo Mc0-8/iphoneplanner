@@ -52,7 +52,7 @@ export function statsSection() {
   // Planned vs actual (focus timer)
   const logs = state.timeLogs;
   if (logs.length) {
-    const planned = logs.reduce((n, l) => n + l.planned, 0);
+    const planned = store.plannedMinutes(logs);
     const actual = logs.reduce((n, l) => n + l.minutes, 0);
     const r = store.estimateRatio();
     box.append(h(`

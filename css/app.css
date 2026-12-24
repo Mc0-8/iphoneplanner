@@ -421,6 +421,14 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
   animation: toast-in 180ms ease;
 }
 .toast button { min-height: 40px; padding: 0 10px; font-weight: 600; color: var(--bg); text-decoration: underline; text-underline-offset: 3px; }
+.unsaved {
+  position: sticky; top: 0; z-index: 80;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s3);
+  padding: calc(var(--safe-top) + 10px) var(--margin) 10px;
+  background: var(--text); color: var(--bg); font-size: 15px;
+}
+.unsaved[hidden] { display: none; }
+.unsaved button { flex: none; min-height: 44px; font-weight: 600; color: var(--bg); text-decoration: underline; text-underline-offset: 3px; }
 .sheet-open .toast { bottom: auto; top: calc(var(--safe-top) + var(--s3)); z-index: 60; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 
@@ -826,7 +834,6 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 2px; paddi
 }
 .card .q { display: block; font-weight: 500; }
 .card .a { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--divider); }
-.card .reveal { display: block; margin-top: 6px; font-size: 13px; color: var(--text-2); }
 .rate { margin-top: var(--s4); }
 .rate-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .rate-btn {

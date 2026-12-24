@@ -2,12 +2,13 @@
 // Pure function — takes the app data, returns the new list of blocks plus anything that didn't fit.
 // Rules follow the plan's "Auto-scheduling" and "Study planner" sections.
 
-import { todayKey, addDays, mondayOf, weekday, toMin, nowMin as currentMin } from './dates.js';
+import { todayKey, toKey, addDays, mondayOf, weekday, toMin, nowMin as currentMin } from './dates.js';
 
 export const WEEKS_AHEAD = 4;           // this week + 4 more
 const SPLIT_ABOVE = 90;                 // tasks longer than this are split…
 const CHUNK = 60;                       // …into chunks of up to 60 min
 const MIN_PIECE = 15;
+const MIN_HALF = 30;                    // a task that fits nowhere is halved, but not below this
 const ROUND = 5;                        // start times snap to 5 minutes
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -22,6 +23,19 @@ export function isDayOff(daysOff, key) {
   const wd = weekday(key);
   return daysOff.some((d) => (d.date && d.date === key) || (d.from && d.to && key >= d.from && key <= d.to) ||
     (d.weekday !== null && d.weekday !== undefined && d.weekday === wd));
+}
+
+/** Whether a block counts as time spent (or planned) on its task. After a repeating task moved on, older time doesn't. */
+export const countsTowards = (task, b) => b.status !== 'missed' && !(task.countFrom && b.date < task.countFrom);
+
+/** A subject gets 50% more study time in weeks that touch the 2 weeks before its exam. */
+const examSoon = (tasks, subjectId, monday) => tasks.some((t) => t.type === 'exam' && !t.completed && t.subjectId === subjectId &&
+  t.deadline && t.deadline >= monday && addDays(t.deadline, -14) <= addDays(monday, 6));
+
+/** A subject's study target for the week starting on `monday`: { minutes, boosted }. */
+export function weekTarget(tasks, subject, monday) {
+  const boosted = examSoon(tasks, subject.id, monday);
+  return { minutes: Math.round((subject.hoursPerWeek * 60 * (boosted ? 1.5 : 1)) / 15) * 15, boosted };
 }
 
 /** Available window for a day as [start, end] minutes, or null. */
@@ -63,7 +77,7 @@ export function plan(data, now = new Date(), opts = {}) {
   const { tasks, subjects, commitments, daysOff, settings } = data;
   const topics = data.topics || [];
   const habits = data.habits || [];
-  const today = todayKey();
+  const today = toKey(now);
   const nowM = currentMin(now);
   const end = horizonEnd(today);
   const cap = settings.dailyCap;
@@ -107,7 +121,7 @@ export function plan(data, now = new Date(), opts = {}) {
   }
   for (const t of fixedTask.values()) {
     // Already done, or moved by hand (a pinned block still to come): leave it be.
-    const done = kept.some((b) => b.kind === 'task' && b.taskId === t.id && (b.status === 'done' || (b.pinned && b.status === 'planned')));
+    const done = kept.some((b) => b.kind === 'task' && b.taskId === t.id && countsTowards(t, b) && (b.status === 'done' || (b.pinned && b.status === 'planned')));
     if (done) continue;
     kept.push({ id: fixedIds.get(t.id) || uid(), date: t.deadline, start: toMin(t.atTime), duration: t.duration, kind: 'task',
       taskId: t.id, subjectId: null, topicIds: null, pinned: false, status: 'planned', fixed: true });
@@ -178,7 +192,7 @@ export function plan(data, now = new Date(), opts = {}) {
     if (t.completed || t.type === 'exam' || t.inbox || fixedTask.has(t.id)) continue;
     const onDay = t.dateMode === 'on' && t.deadline;
     if (onDay && (t.deadline < today || t.deadline > end)) continue; // that day has passed (or is too far off)
-    const used = kept.filter((b) => b.kind === 'task' && b.taskId === t.id && b.status !== 'missed')
+    const used = kept.filter((b) => b.kind === 'task' && b.taskId === t.id && countsTowards(t, b))
       .reduce((s, b) => s + b.duration, 0);
     let remaining = t.duration - used;
     if (remaining < MIN_PIECE / 3) continue;
@@ -200,7 +214,6 @@ export function plan(data, now = new Date(), opts = {}) {
   }
 
   // Study sessions, per week
-  const exams = tasks.filter((t) => t.type === 'exam' && !t.completed && t.subjectId && t.deadline);
   const studyItems = [];
   for (let wk = mondayOf(today); wk <= end; wk = addDays(wk, 7)) {
     const wkEnd = addDays(wk, 6);
@@ -210,8 +223,7 @@ export function plan(data, now = new Date(), opts = {}) {
       // Paused: nothing until the pause ends (or at all, if it has no end date).
       if (s.paused && (!s.pausedUntil || s.pausedUntil > wkEnd)) continue;
       const startDay = s.paused && s.pausedUntil > first ? s.pausedUntil : first;
-      const boosted = exams.some((e) => e.subjectId === s.id && e.deadline >= wk && addDays(e.deadline, -14) <= wkEnd);
-      const target = Math.round((s.hoursPerWeek * 60 * (boosted ? 1.5 : 1)) / 15) * 15;
+      const { minutes: target, boosted } = weekTarget(tasks, s, wk);
       const used = kept.filter((b) => b.kind === 'study' && b.subjectId === s.id && b.status !== 'missed' && b.date >= wk && b.date <= wkEnd)
         .reduce((sum, b) => sum + b.duration, 0);
       let remaining = target - used;
@@ -281,8 +293,7 @@ export function plan(data, now = new Date(), opts = {}) {
   const reservedKeys = (info) => { const s2 = new Set(); for (const b of info.reserved) s2.add(keyOf(b)); return s2; };
 
   // Priority of an existing block (lower = more important), matching the item groups above.
-  const boostedOn = (subjectId, date) => exams.some((e) => e.subjectId === subjectId && e.deadline >= mondayOf(date) && addDays(e.deadline, -14) <= addDays(mondayOf(date), 6));
-  const rankOf = (b) => (b.kind === 'review' ? -1 : b.kind === 'task' ? (taskById.get(b.taskId)?.deadline ? 1 : 3) : boostedOn(b.subjectId, b.date) ? 0 : 2);
+  const rankOf = (b) => (b.kind === 'review' ? -1 : b.kind === 'task' ? (taskById.get(b.taskId)?.deadline ? 1 : 3) : examSoon(tasks, b.subjectId, mondayOf(b.date)) ? 0 : 2);
 
   const bestNew = (item, lastDay) => {
     let best = null;
@@ -350,14 +361,15 @@ export function plan(data, now = new Date(), opts = {}) {
     info.keys.add(item.key);
   }
 
-  for (const item of items) {
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
     // "Finish the day before": a task due on a later day avoids its due day when it can.
     const due = item.kind === 'task' && !item.onDay && finishEarly && item.deadline && item.deadline > item.first ? item.deadline : null;
     // Reviews belong on their due day; the next two days are only a fallback.
     if (item.kind === 'review' && item.prev && item.prev.date !== item.first) {
       const onDay = (dayInfo.get(item.prev.date).reserved.delete(item.prev), bestNew(item, item.first));
       dayInfo.get(item.prev.date).reserved.add(item.prev);
-      if (onDay) { dayInfo.get(item.prev.date).reserved.delete(item.prev); item.prevDropped = item.prev; item.prev = null; }
+      if (onDay) { dayInfo.get(item.prev.date).reserved.delete(item.prev); item.prev = null; }
     }
     let chosen = keepPrev(item, !due, due);
     if (!chosen && item.prev) dayInfo.get(item.prev.date).reserved.delete(item.prev); // its old spot is let go
@@ -365,6 +377,19 @@ export function plan(data, now = new Date(), opts = {}) {
     if (!chosen) chosen = bestNew(item, due ? addDays(due, -1) : item.last);
     if (!chosen && due && item.prev) { dayInfo.get(item.prev.date).reserved.add(item.prev); chosen = keepPrev(item, true, due); if (!chosen) dayInfo.get(item.prev.date).reserved.delete(item.prev); }
     if (!chosen && due) chosen = bestNew(item, item.last);
+    if (!chosen && item.kind === 'task' && item.duration >= 2 * MIN_HALF) {
+      // No gap is long enough for all of it: try two halves next, at their old spots if they have them.
+      const half = ceilTo(item.duration / 2, 15);
+      const halves = [half, item.duration - half].map((duration) => {
+        const list = candidates.get(item.key) || [];
+        const at = list.findIndex((b) => b.duration === duration && fitsWindow({ ...item, duration }, b));
+        const prev = at >= 0 ? list.splice(at, 1)[0] : null;
+        if (prev) dayInfo.get(prev.date).reserved.add(prev);
+        return { ...item, duration, prev };
+      });
+      items.splice(i + 1, 0, ...halves);
+      continue;
+    }
     if (!chosen) { overflow.push(item); continue; }
 
     place(item, chosen);

@@ -3,7 +3,7 @@
 
 import * as db from './db.js';
 import { todayKey, addDays, weekday, daysBetween, nowMin } from './dates.js';
-import { plan, freeSlot, windowFor } from './scheduler.js';
+import { plan, freeSlot, windowFor, countsTowards } from './scheduler.js';
 
 export const SUBJECT_COLOURS = ['#6B8F71', '#4F6D8F', '#C29A3B', '#8A5A7A', '#3F8A8A', '#7A7368'];
 
@@ -120,6 +120,7 @@ function housekeeping() {
     }
     // A repeating "on the day" task (gym, practice) whose day passed moves on to its next day.
     if (t.dateMode === 'on' && !t.completed && t.repeat && t.repeat !== 'none' && t.deadline && t.deadline < today) {
+      t.countFrom = addDays(t.deadline, 1); // time done before this was for the missed day
       t.deadline = nextOccurrence(t.repeat, t.deadline);
       db.put('tasks', t);
     }
@@ -174,7 +175,7 @@ async function markTask(task, completed) {
   task.completedAt = completed ? Date.now() : null;
   if (completed && task.repeat && task.repeat !== 'none' && !task.nextId) {
     const deadline = nextOccurrence(task.repeat, task.deadline);
-    const next = { ...structuredClone(task), id: uid(), completed: false, completedAt: null, nextId: null, createdAt: Date.now(), deadline };
+    const next = { ...structuredClone(task), id: uid(), completed: false, completedAt: null, nextId: null, countFrom: null, createdAt: Date.now(), deadline };
     next.steps = (next.steps || []).map((x) => ({ ...x, done: false }));
     // Keep "not before" the same distance before the deadline.
     if (task.notBefore && task.deadline) next.notBefore = addDays(task.notBefore, daysBetween(task.deadline, deadline));
@@ -204,10 +205,22 @@ export async function toggleStep(taskId, stepId) {
   emit();
 }
 
+/** Finished blocks that count for this task, earliest first. */
+const doneBlocks = (task) => state.blocks.filter((b) => b.taskId === task.id && b.status === 'done' && countsTowards(task, b))
+  .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
+
+/** Minutes already done on a task. */
+export const doneMinutes = (task) => doneBlocks(task).reduce((s, b) => s + b.duration, 0);
+
+/** All of a task's time is done (give or take 5 minutes). */
+const allTimeDone = (task) => { const min = doneMinutes(task); return min > 0 && min >= task.duration - 5; };
+
 export async function setCompleted(id, completed) {
   const task = state.tasks.find((t) => t.id === id);
   if (!task) return;
   const was = task.completed;
+  // Reopened after all its time was done: the last finished block counts as not done, so it's planned again.
+  while (was && !completed && allTimeDone(task)) doneBlocks(task).at(-1).status = 'planned';
   await markTask(task, completed);
   await commit();
   if (completed && !was) celebrateIfBig(task);
@@ -226,12 +239,21 @@ function celebrateIfBig(task) {
   window.dispatchEvent(new CustomEvent('planner:celebrate', { detail: { reason: exam ? 'exam' : 'today', colours: colour ? [colour] : null } }));
 }
 
+/** Returns what was deleted, for restoreTask (undo), or null. */
 export async function deleteTask(id) {
   const task = state.tasks.find((t) => t.id === id);
+  if (!task) return null;
+  const blocks = state.blocks.filter((b) => b.taskId === id);
   state.tasks = state.tasks.filter((t) => t.id !== id);
   await db.remove('tasks', id);
   await commit();
-  return task;
+  return { task, blocks };
+}
+
+/** Undo deleteTask: the task comes back with its blocks, so work already done still counts. */
+export async function restoreTask({ task, blocks }) {
+  state.blocks.push(...blocks);
+  await saveTask(task);
 }
 
 const PRIO = { high: 0, medium: 1, low: 2 };
@@ -255,8 +277,7 @@ export async function setBlockStatus(id, status) {
     task = state.tasks.find((t) => t.id === block.taskId);
     if (task) {
       was = task.completed;
-      const doneMin = state.blocks.filter((b) => b.taskId === task.id && b.status === 'done').reduce((s, b) => s + b.duration, 0);
-      await markTask(task, doneMin >= task.duration - 5);
+      await markTask(task, allTimeDone(task));
     }
   }
   await commit();
@@ -343,10 +364,7 @@ export async function checkIn(statuses) {
     if (b) b.status = status;
   }
   for (const task of state.tasks) {
-    const blocks = state.blocks.filter((b) => b.taskId === task.id);
-    if (!blocks.length || task.completed) continue;
-    const doneMin = blocks.filter((b) => b.status === 'done').reduce((s, b) => s + b.duration, 0);
-    if (doneMin >= task.duration - 5) await markTask(task, true);
+    if (!task.completed && allTimeDone(task)) await markTask(task, true);
   }
   await updateSettings({ lastCheckin: todayKey() });
 }
@@ -450,25 +468,52 @@ async function topicFor(subjectId, name, date) {
   return t;
 }
 
+/** A note moves to another topic: its cards keep their boxes, and a topic never reviewed takes over the review progress. */
+async function carryProgress(from, to) {
+  to.boxes = { ...from.boxes, ...to.boxes };
+  if (from.lastReviewed && !to.lastReviewed) {
+    for (const k of ['step', 'nextReview', 'lastRating', 'lastReviewed', 'hardCount']) to[k] = from[k];
+  }
+  await db.put('topics', to);
+}
+
 export async function saveNote(note) {
   note.text = note.text.trim();
-  const oldTopic = state.notes.find((n) => n.id === note.id)?.topicId;
-  const topic = await topicFor(note.subjectId, note.topicName || '', note.date);
+  const name = (note.topicName || '').trim();
+  const oldId = state.notes.find((n) => n.id === note.id)?.topicId;
+  const old = oldId && state.topics.find((t) => t.id === oldId);
+  const target = state.topics.find((t) => t.subjectId === note.subjectId && norm(t.name) === norm(name));
+  // A new name on a topic's only note renames the topic, so its review progress and card boxes stay.
+  if (old && name && (!target || target === old) && !state.notes.some((n) => n.topicId === oldId && n.id !== note.id)) {
+    Object.assign(old, { name, subjectId: note.subjectId });
+    await db.put('topics', old);
+  }
+  const topic = await topicFor(note.subjectId, name, note.date);
+  if (old && topic && topic !== old) await carryProgress(old, topic);
   note.topicId = topic ? topic.id : null;
   const i = state.notes.findIndex((n) => n.id === note.id);
   if (i >= 0) state.notes[i] = note; else state.notes.push(note);
   await db.put('notes', note);
-  if (oldTopic && oldTopic !== note.topicId) await dropEmptyTopic(oldTopic);
+  if (oldId && oldId !== note.topicId) await dropEmptyTopic(oldId);
   await commit();
 }
 
+/** Returns what was deleted, for restoreNote (undo). */
 export async function deleteNote(id) {
   const note = state.notes.find((n) => n.id === id);
+  const topic = state.topics.find((t) => t.id === note?.topicId);
   state.notes = state.notes.filter((n) => n.id !== id);
   await db.remove('notes', id);
   if (note?.topicId) await dropEmptyTopic(note.topicId);
   await commit();
-  return note;
+  return { note, topic };
+}
+
+/** Undo deleteNote: if its topic went too, that comes back with its review progress. */
+export async function restoreNote({ note, topic }) {
+  const same = topic && state.topics.some((t) => t.id === topic.id || (t.subjectId === topic.subjectId && norm(t.name) === norm(topic.name)));
+  if (topic && !same) { state.topics.push(topic); await db.put('topics', topic); }
+  await saveNote({ ...note, subjectId: topic ? topic.subjectId : note.subjectId, topicName: topic?.name || '' });
 }
 
 async function dropEmptyTopic(topicId) {
@@ -541,13 +586,6 @@ export function cardBox(topic, card, today = todayKey()) {
   return Math.max(1, Math.min(BOXES, e.box) - Math.max(0, weeks));
 }
 
-/** How many of these cards are in box 1, 2 and 3. */
-export function boxCounts(topic, cards) {
-  const n = [0, 0, 0];
-  for (const c of cards) n[cardBox(topic, c) - 1]++;
-  return n;
-}
-
 /** Got it (right = true) or Missed it. Returns the card's new box. Saves without re-planning. */
 export async function rateCard(topicId, card, right) {
   const t = state.topics.find((x) => x.id === topicId);
@@ -605,7 +643,11 @@ export async function deleteGrade(id) {
 
 /* ---------- Time logs (focus timer) ---------- */
 
+/** Minutes a timer adds to the log. A timer left running (overnight, say) counts for at most 2 hours over plan. */
+export const loggable = (block, minutes) => Math.min(minutes, block.duration + 120);
+
 export async function logTime(block, minutes) {
+  minutes = loggable(block, minutes);
   if (minutes < 1) return;
   const log = { id: uid(), blockId: block.id, date: todayKey(), minutes: Math.round(minutes), planned: block.duration,
     kind: block.kind, subjectId: block.subjectId || null, taskId: block.taskId || null };
@@ -613,11 +655,14 @@ export async function logTime(block, minutes) {
   await db.put('timeLogs', log);
 }
 
+/** Planned minutes behind these logs. A block timed in several goes counts once. */
+export const plannedMinutes = (logs) => [...new Map(logs.map((l) => [l.blockId, l.planned])).values()].reduce((s, m) => s + m, 0);
+
 /** How long tasks really take compared to the estimate (1.2 = 20% longer). Null until there's enough data. */
 export function estimateRatio() {
   const logs = state.timeLogs.filter((l) => l.kind === 'task');
-  if (logs.length < 3) return null;
-  const planned = logs.reduce((s, l) => s + l.planned, 0);
+  if (new Set(logs.map((l) => l.blockId)).size < 3) return null;
+  const planned = plannedMinutes(logs);
   return planned ? logs.reduce((s, l) => s + l.minutes, 0) / planned : null;
 }
 
@@ -644,6 +689,9 @@ export function exportData() {
     },
   };
 }
+
+/** Write everything in memory to storage again, after a save failed. Throws if it still can't. */
+export const saveAll = () => db.replaceAll(exportData().data);
 
 export const BACKUP_FORMAT = 3;
 
