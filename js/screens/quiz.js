@@ -3,15 +3,11 @@
 
 import { esc, openSheet, toast } from '../ui.js';
 import * as store from '../store.js';
-import { state, flashcards } from '../store.js';
-import { quizItems, checkAnswer, normalizeAnswer, renderInline } from '../notes-format.js';
+import { state } from '../store.js';
+import { quizItems, checkAnswer, renderInline } from '../notes-format.js';
+import { RATING, LABEL, shuffle, cardsFor } from './flip.js';
 
-const RATING = (pct) => (pct >= 0.9 ? 'easy' : pct >= 0.6 ? 'ok' : 'hard');
-const LABEL = { easy: 'Easy', ok: 'OK', hard: 'Hard' };
-const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-
-const cardsOf = (topicIds) => state.notes.filter((n) => topicIds.includes(n.topicId))
-  .sort((a, b) => a.createdAt - b.createdAt).flatMap((n) => flashcards(n.text));
+const cardsOf = (topicIds) => cardsFor(topicIds).map((x) => x.card);
 
 /** Number of quiz questions the topics would give (0 means no quiz). */
 export const quizCount = (topicIds) => quizItems(cardsOf(topicIds)).length;
@@ -62,16 +58,14 @@ export function openQuiz(topicIds, { onDone } = {}) {
       };
 
       const choicesFor = (it) => {
-        const key = normalizeAnswer(it.answer);
-        const seen = new Set([key]);
         const wrong = [];
+        const taken = (a) => [it.answer, ...wrong].some((x) => checkAnswer(a, x) === 'right');
         // Same kind of card first (blanks with blanks), then any.
         for (const pass of [true, false]) {
           if (!pass && wrong.length >= 2) break; // enough of the same kind: don't mix in odd ones
           for (const p of shuffle([...pool])) {
-            const k = normalizeAnswer(p.answer);
-            if (wrong.length >= 3 || seen.has(k) || (pass && p.cloze !== it.cloze)) continue;
-            seen.add(k); wrong.push(p.answer);
+            if (wrong.length >= 3 || (pass && p.cloze !== it.cloze) || taken(p.answer)) continue;
+            wrong.push(p.answer);
           }
         }
         return wrong.length ? shuffle([it.answer, ...wrong]) : null;

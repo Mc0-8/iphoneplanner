@@ -153,7 +153,7 @@ function draw() {
   });
   layer.querySelector('[data-stop]').addEventListener('click', async () => {
     const g = getFocus();
-    const worked = workMin(g);
+    const worked = store.loggable(block, workMin(g));
     setFocus(null);
     await store.logTime(block, worked);
     close();
@@ -161,7 +161,7 @@ function draw() {
   });
   layer.querySelector('[data-done]').addEventListener('click', async () => {
     const g = getFocus();
-    const worked = workMin(g);
+    const worked = store.loggable(block, workMin(g));
     setFocus(null);
     await store.logTime(block, worked);
     await store.setBlockStatus(block.id, 'done');

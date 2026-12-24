@@ -1,9 +1,9 @@
 // Service worker: makes the app work offline.
 // Files are served from the cache straight away. When a new version is pushed to GitHub,
 // the app downloads it in the background and offers "Update" (also Settings → Check for updates).
-// Bump CACHE when the list of files changes.
+// Bump CACHE for every release: phones only get changed files through a new CACHE.
 
-const CACHE = 'planner-v17';
+const CACHE = 'planner-v18';
 const FILES = [
   './',
   'index.html',
@@ -64,7 +64,7 @@ self.addEventListener('message', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('planner-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -76,10 +76,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const cached = await cache.match(req, { ignoreSearch: true });
-      const network = fetch(req, { cache: 'no-cache' })
-        .then((res) => { if (res.ok) cache.put(req, res.clone()); return res; })
-        .catch(() => cached);
-      return cached || network;
+      return cached || fetch(req); // never written back: one cache is always one complete version
     })
   );
 });

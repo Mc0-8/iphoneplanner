@@ -9,9 +9,10 @@ import { renderInline } from '../notes-format.js';
 import { clozeHTML } from './notes.js';
 import { confetti } from '../celebrate.js';
 
-const RATING = (pct) => (pct >= 0.9 ? 'easy' : pct >= 0.6 ? 'ok' : 'hard');
-const LABEL = { easy: 'Easy', ok: 'OK', hard: 'Hard' };
-const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// Shared with quiz.js.
+export const RATING = (pct) => (pct >= 0.9 ? 'easy' : pct >= 0.6 ? 'ok' : 'hard');
+export const LABEL = { easy: 'Easy', ok: 'OK', hard: 'Hard' };
+export const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** Every card of these topics, with the topic it belongs to. */
