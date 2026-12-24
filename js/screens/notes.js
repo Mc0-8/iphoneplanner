@@ -35,6 +35,11 @@ export function render(el) {
     </header>`;
   el.querySelector('[data-search]').addEventListener('click', openSearch);
 
+  // On a wide screen, reviews and today's notes sit in the right-hand column.
+  const cols = h('<div class="cols side-first"><div class="col-side"></div><div class="col-main"></div></div>');
+  const [side, main] = cols.children;
+  el.append(cols);
+
   // 1. Today's reviews
   const rev = h(`
     <section class="section">
@@ -49,13 +54,13 @@ export function render(el) {
   } else {
     rev.append(h(`<p class="empty">${state.topics.length ? 'All caught up.' : 'Write a note with a topic and it comes back for review tomorrow, then after 3 days, a week, 2 weeks and a month.'}</p>`));
   }
-  el.append(rev);
+  side.append(rev);
 
   // 2. Today's notes
   if (todays.length) {
     const sec = h(`<section class="section"><div class="section-head"><h2>Written today</h2><span class="count num">${todays.length}</span></div><ul class="rows"></ul></section>`);
     todays.forEach((n) => sec.querySelector('ul').append(noteRow(n)));
-    el.append(sec);
+    side.append(sec);
   }
 
   // 3. Topics by subject
@@ -100,7 +105,7 @@ export function render(el) {
     wrap.append(grp);
   }
   if (!any) wrap.append(h('<p class="empty">No notes yet. Tap "Add note" after a class.</p>'));
-  el.append(topicsSec);
+  main.append(topicsSec);
 }
 
 export function searchIcon() {

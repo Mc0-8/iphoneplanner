@@ -61,6 +61,8 @@ export function render(el) {
   const groups = state.lists.map((l) => ({ name: l.name, tasks: filed.filter((t) => t.listId === l.id) }));
   groups.push({ name: 'No list', tasks: filed.filter((t) => !t.listId || !state.lists.some((l) => l.id === t.listId)) });
 
+  const grid = h('<div class="list-grid"></div>');
+  el.append(grid);
   for (const g of groups) {
     if (!g.tasks.length) continue;
     const s = h(`
@@ -70,7 +72,7 @@ export function render(el) {
       </section>`);
     const ul = s.querySelector('ul');
     sortTasks(g.tasks).forEach((t) => ul.append(taskRow(t, { showList: false })));
-    el.append(s);
+    grid.append(s);
   }
 
   if (!open.length) el.append(h('<p class="empty">No open tasks.</p>'));

@@ -10,6 +10,9 @@ export function h(html) {
   return t.content.firstElementChild;
 }
 
+/** True on a computer or a sideways iPad, where css/screens.css shows the sidebar and two columns. */
+export const isWide = () => matchMedia('(min-width: 1000px) and (min-height: 500px)').matches;
+
 /* ---------- Bottom sheet ---------- */
 
 let openSheetCount = 0;

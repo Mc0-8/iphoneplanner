@@ -55,6 +55,18 @@ addBtn.addEventListener('click', () => {
 
 window.addEventListener('focuschange', () => render());
 
+// CSS adapts to the screen by itself (css/screens.css). Redraw after a turn or resize so
+// measured things (the now line, the week pager) line up again. Height-only changes are the keyboard.
+let drawnWidth = window.innerWidth, resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (window.innerWidth === drawnWidth) return;
+    drawnWidth = window.innerWidth;
+    render();
+  }, 120);
+});
+
 // If the app stays open past midnight, plan the new day.
 import { todayKey } from './dates.js';
 let planDay = todayKey();

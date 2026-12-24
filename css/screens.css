@@ -1,0 +1,164 @@
+/* Fits the app to the screen it's on. Loaded after app.css, whose rules are for an ordinary phone.
+   Small phone:      up to 350px wide
+   Tablet upright:   640px and wider        → wider column, sheets become centred windows
+   Phone sideways:   up to 499px tall       → tabs move to a slim bar on the left
+   Computer, sideways tablet: 1000px and wider → sidebar and two columns (same query as isWide() in js/ui.js) */
+
+.pager-nav { display: flex; align-items: center; justify-content: center; }
+.pager-nav .icon-button { display: none; }
+
+/* A mouse can't swipe between weeks */
+@media (hover: hover) and (pointer: fine) {
+  .pager-nav { gap: var(--s2); margin-bottom: var(--s3); }
+  .pager-nav .icon-button { display: grid; }
+  .pager-nav .pager-dots { margin: 0; }
+}
+
+/* ---------- Small phones ---------- */
+@media (max-width: 350px) {
+  :root { --margin: 12px; }
+  .header h1 { font-size: 30px; }
+  .header { gap: var(--s2); }
+  .days { gap: 2px; }
+  .day .dm { font-size: 10.5px; }
+  .trow { grid-template-columns: 44px 34px 1fr; padding-right: 10px; }
+}
+
+/* ---------- Tablets, and small windows on a computer ---------- */
+@media (min-width: 640px) and (min-height: 500px) {
+  :root { --margin: 24px; --col: 720px; }
+  .screen { max-width: var(--col); margin: 0 auto; }
+  .tabbar { padding-left: max(0px, calc(50vw - 280px)); padding-right: max(0px, calc(50vw - 280px)); }
+  .add-button { right: max(var(--margin), calc(50vw - var(--col) / 2 + var(--margin))); }
+  .toast { max-width: 480px; margin: 0 auto; }
+
+  .day .load { width: 26px; height: 110px; }
+
+  /* Sheets: a window in the middle instead of a panel from the bottom */
+  .sheet {
+    inset: 0; margin: auto;
+    width: min(600px, calc(100vw - 48px));
+    height: fit-content;
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 48px);
+    border-radius: 22px;
+    box-shadow: var(--shadow-lift);
+    opacity: 0; transform: translateY(24px) scale(0.98);
+    transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 180ms ease;
+  }
+  .sheet.open { opacity: 1; transform: none; }
+  .sheet.full { width: min(720px, calc(100vw - 48px)); height: min(900px, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 48px)); }
+  .sheet::before { display: none; }
+  .sheet-body { padding-bottom: var(--s4); }
+  .flip-stage { min-height: 240px; }
+  .chart { max-width: 460px; }
+
+  /* Full-screen day view and focus mode: keep the content in a readable column */
+  .zoom-bar, .zoom-strip, .zoom-body, .focus-body, .focus-actions {
+    padding-left: max(var(--margin), calc(50vw - 380px));
+    padding-right: max(var(--margin), calc(50vw - 380px));
+  }
+  .focus-body, .focus-actions { padding-left: max(var(--margin), calc(50vw - 260px)); padding-right: max(var(--margin), calc(50vw - 260px)); }
+}
+
+/* ---------- Phone held sideways ---------- */
+@media (orientation: landscape) and (max-height: 499px) {
+  :root { --rail: 68px; --tabbar-h: 0px; }
+  .screen {
+    padding: var(--s3) calc(var(--safe-right) + var(--margin)) calc(var(--safe-bottom) + 80px)
+             calc(var(--rail) + var(--safe-left) + var(--margin));
+  }
+  .header { padding-top: 0; margin-bottom: var(--s3); }
+  .header h1 { font-size: 28px; }
+
+  .tabbar {
+    top: 0; right: auto; width: calc(var(--rail) + var(--safe-left)); height: auto;
+    grid-template-columns: 1fr; grid-template-rows: repeat(5, minmax(0, 1fr));
+    padding: 6px 0 var(--safe-bottom) var(--safe-left);
+    border-top: 0; border-right: 1px solid var(--card-edge);
+  }
+  .add-button { right: calc(var(--safe-right) + var(--margin)); }
+  .toast { left: calc(var(--rail) + var(--safe-left) + var(--margin)); right: calc(var(--safe-right) + var(--margin)); max-width: 480px; margin: 0 auto; }
+
+  .day .load { height: 56px; }
+
+  .sheet { max-width: 640px; margin: 0 auto; max-height: calc(100dvh - 8px); }
+  .sheet.full { height: calc(100dvh - 8px); }
+  .sheet-bar { min-height: 48px; padding-top: 10px; padding-bottom: 0; }
+
+  .zoom-bar, .zoom-strip, .zoom-body, .focus-body, .focus-actions {
+    padding-left: calc(var(--safe-left) + var(--margin));
+    padding-right: calc(var(--safe-right) + var(--margin));
+  }
+  .zoom-bar { padding-top: 0; padding-bottom: 0; }
+  .zoom-strip { padding-top: 0; padding-bottom: 6px; }
+  .zchip { flex-direction: row; justify-content: center; gap: 6px; }
+
+  .focus { overflow-y: auto; }
+  .focus-title { font-size: 24px; }
+  .focus-timer { margin-top: var(--s2); font-size: 60px; }
+  .focus-label { margin: 4px 0 var(--s2); }
+  .focus-actions { padding-top: var(--s2); padding-bottom: calc(var(--safe-bottom) + var(--s2)); }
+  .focus-main { min-height: 48px; }
+
+  .flip-stage { min-height: 190px; margin-top: var(--s2); }
+  .flip-actions { margin-top: var(--s3); }
+}
+
+/* ---------- Computers and tablets held sideways ---------- */
+@media (min-width: 1000px) and (min-height: 500px) {
+  :root { --side: 220px; --margin: 32px; --col: 1240px; }
+  .screen {
+    max-width: none; margin: 0;
+    padding: calc(var(--safe-top) + var(--s4))
+             max(var(--margin), calc((100vw - var(--side) - var(--col)) / 2))
+             var(--s5)
+             calc(var(--side) + max(var(--margin), calc((100vw - var(--side) - var(--col)) / 2)));
+  }
+  .header h1 { font-size: 38px; }
+
+  /* Tab bar becomes a sidebar, with the add button at its top */
+  .tabbar {
+    top: 0; right: auto; width: var(--side); height: auto;
+    display: flex; flex-direction: column; gap: 4px;
+    padding: calc(var(--safe-top) + 92px) 12px 12px;
+    background: var(--surface);
+    border-top: 0; border-right: 1px solid var(--divider);
+  }
+  .tab { flex-direction: row; justify-content: flex-start; gap: 12px; height: 44px; padding: 0 14px; border-radius: 12px; font-size: 15.5px; }
+  .tab .icon { padding: 0; }
+  .tab[aria-current="page"] { background: var(--accent-soft); }
+  .tab[aria-current="page"] .icon { background: none; }
+  .add-button { left: 16px; right: auto; bottom: auto; top: calc(var(--safe-top) + 24px); z-index: 31; width: calc(var(--side) - 32px); justify-content: center; box-shadow: none; }
+  .toast { left: calc(var(--side) + var(--margin)); right: var(--margin); bottom: 24px; }
+
+  /* Two columns */
+  .cols { display: flex; align-items: flex-start; gap: var(--s5); }
+  .cols.side-first { flex-direction: row-reverse; }
+  .col-main { flex: 1 1 0; min-width: 0; }
+  .col-side { flex: 0 0 clamp(320px, 34%, 420px); min-width: 0; }
+  .col-side:empty { display: none; }
+  .col-side > .section:first-child { margin-top: 0 !important; }
+
+  .list-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 0 var(--s5); align-items: start; }
+
+  .pager { margin: 0; }
+  .week-page { padding: 2px; }
+  .days { gap: 10px; }
+  .day { padding: 14px 0 10px; gap: 8px; }
+  .day .dl { font-size: 13px; }
+  .day .dn { font-size: 22px; }
+  .day .load { width: min(38px, 70%); height: clamp(120px, 36vh, 340px); }
+  .day .dm { font-size: 13px; }
+}
+
+/* ---------- Big monitors ---------- */
+@media (min-width: 1800px) and (min-height: 500px) {
+  :root { --side: 260px; --col: 1640px; }
+  .col-side { flex-basis: 520px; }
+  .day .load { width: min(56px, 70%); height: clamp(120px, 42vh, 560px); }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tab:hover { color: var(--text); }
+  .icon-button:hover:not(:disabled) { background: var(--surface-2); }
+}
