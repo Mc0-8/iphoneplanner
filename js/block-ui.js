@@ -6,7 +6,7 @@ import { longPress, ghost, autoScroller } from './drag.js';
 import * as store from './store.js';
 import { state } from './store.js';
 import { fromMin, formatMinutes, nowMin, todayKey, addDays, shortDate } from './dates.js';
-import { commitmentsOn, windowFor, horizonEnd } from './scheduler.js';
+import { commitmentsOn, windowFor, horizonEnd, countsTowards } from './scheduler.js';
 import { openTaskEditor } from './task-ui.js';
 import { openSubjectEditor } from './screens/study.js';
 
@@ -26,7 +26,7 @@ export function describe(b) {
     const topics = (b.topicIds || []).map((id) => state.topics.find((t) => t.id === id)).filter(Boolean);
     const s = topics[0] && store.subjectById(topics[0].subjectId);
     return { title: `Review: ${topics.map((t) => t.name).join(', ') || 'topics'}`, dot: s?.colour, kindLabel: 'Review',
-      onOpen: () => import('./screens/review.js').then((m) => m.openReview(topics.map((t) => t.id), b.id)) };
+      onOpen: () => import('./screens/review.js').then((m) => m.openReview(topics.map((t) => t.id))) };
   }
   if (b.kind === 'study') {
     const s = store.subjectById(b.subjectId);
@@ -34,7 +34,7 @@ export function describe(b) {
   }
   const t = state.tasks.find((x) => x.id === b.taskId);
   if (!t) return { title: 'Task', kindLabel: '' };
-  const parts = state.blocks.filter((x) => x.taskId === t.id && x.status !== 'missed')
+  const parts = state.blocks.filter((x) => x.taskId === t.id && countsTowards(t, x))
     .sort((a, c) => a.date.localeCompare(c.date) || a.start - c.start);
   const label = parts.length > 1 ? `Part ${parts.indexOf(b) + 1} of ${parts.length}` : store.listName(t.listId) || '';
   return { title: t.title, kindLabel: label, deadline: t.deadline, onOpen: () => openTaskEditor(t) };
@@ -80,7 +80,7 @@ export function itemRow(item, { live = false } = {}) {
   const row = h(`
     <li class="trow${d.dot ? ' tinted' : ''}${done ? ' done' : ''}${past && !done ? ' past' : ''}${missed ? ' missed' : ''}"${d.dot ? ` style="--sc:${d.dot}"` : ''} data-id="${b.id}" data-start="${item.start}" data-end="${item.end}">
       <div class="ttime num">${fromMin(item.start)}<span>${fromMin(item.end)}</span></div>
-      <button class="check" type="button" aria-label="${done ? 'Mark as not done' : 'Mark as done'}"><span>${icon('check', 14)}</span></button>
+      <button class="check" type="button" aria-label="${done ? 'Mark as not done' : b.kind === 'review' ? 'Start review' : 'Mark as done'}"><span>${icon('check', 14)}</span></button>
       <button class="tbody" type="button">
         <span class="title">${esc(d.title)}</span>
         <span class="sub">
@@ -94,6 +94,7 @@ export function itemRow(item, { live = false } = {}) {
     </li>`);
   row.querySelector('.check').addEventListener('click', () => {
     if (done) { store.setBlockStatus(b.id, 'planned'); return; }
+    if (b.kind === 'review') { d.onOpen(); return; } // a review is done once its topics are rated
     row.classList.add('done');
     setTimeout(() => {
       store.setBlockStatus(b.id, 'done');
@@ -166,7 +167,7 @@ export function openBlockMenu(block) {
         }
         if (a === 'delete' && isTask) {
           const removed = await store.deleteTask(block.taskId);
-          if (removed) toast('Task deleted', { undo: () => store.saveTask(removed) });
+          if (removed) toast('Task deleted', { undo: () => store.restoreTask(removed) });
         }
         if (a === 'delete' && block.kind === 'review') {
           await store.skipReview(block.id);

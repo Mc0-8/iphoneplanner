@@ -104,7 +104,7 @@ export function taskRow(task, { showList = true, hideToday = false } = {}) {
 
 export async function removeTask(task) {
   const removed = await store.deleteTask(task.id);
-  if (removed) toast(`Deleted: ${removed.title}`, { undo: () => store.saveTask(removed) });
+  if (removed) toast(`Deleted: ${removed.task.title}`, { undo: () => store.restoreTask(removed) });
 }
 
 function toggleDone(task, row) {
@@ -410,7 +410,7 @@ export function openTaskEditor(existing, defaults = {}) {
       body.querySelector('[data-delete]')?.addEventListener('click', async () => {
         close();
         const removed = await store.deleteTask(task.id);
-        toast('Task deleted', { undo: () => store.saveTask(removed) });
+        if (removed) toast('Task deleted', { undo: () => store.restoreTask(removed) });
       });
     },
   });

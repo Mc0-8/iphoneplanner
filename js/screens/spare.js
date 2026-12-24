@@ -4,7 +4,7 @@ import { esc, openSheet } from '../ui.js';
 import * as store from '../store.js';
 import { state, sortTasks } from '../store.js';
 import { todayKey, mondayOf, addDays, formatMinutes, shortDate } from '../dates.js';
-import { weekTarget } from './study.js';
+import { weekTarget } from '../scheduler.js';
 
 const LENGTHS = [15, 30, 45, 60, 90];
 
@@ -21,13 +21,12 @@ export function suggestions(min) {
   }
 
   // Tasks: overdue, then soonest deadline, then priority. Inbox tasks last.
-  const doneMin = (t) => state.blocks.filter((b) => b.taskId === t.id && b.status === 'done').reduce((s, b) => s + b.duration, 0);
   const tasks = sortTasks(state.tasks.filter((t) => !t.completed && t.type !== 'exam' &&
     !(t.dateMode === 'on' && t.deadline && t.deadline !== today) && !(t.notBefore && t.notBefore > today)));
   const rank = (t) => (t.inbox ? 3 : t.deadline && t.deadline < today ? 0 : t.deadline ? 1 : 2);
   tasks.sort((a, b) => rank(a) - rank(b));
   for (const t of tasks) {
-    const left = Math.max(5, t.duration - doneMin(t));
+    const left = Math.max(5, t.duration - store.doneMinutes(t));
     const why = t.dateMode === 'on' ? 'Today' : t.deadline && t.deadline < today ? 'Overdue' : t.deadline ? `Due ${shortDate(t.deadline).replace(/^(Today|Tomorrow)$/, (w) => w.toLowerCase())}` : t.inbox ? 'In your inbox' : store.listName(t.listId) || '';
     out.push({ kind: 'task', taskId: t.id, title: t.title, why, min: Math.min(min, left), whole: left <= min });
   }
@@ -38,7 +37,7 @@ export function suggestions(min) {
     if (!s.hoursPerWeek || (s.paused && (!s.pausedUntil || s.pausedUntil > today))) continue;
     const doneWk = state.blocks.filter((b) => b.kind === 'study' && b.subjectId === s.id && b.status === 'done' && b.date >= wk && b.date <= addDays(wk, 6))
       .reduce((sum, b) => sum + b.duration, 0);
-    const behind = weekTarget(s, wk).minutes - doneWk;
+    const behind = weekTarget(state.tasks, s, wk).minutes - doneWk;
     if (behind >= 15) out.push({ kind: 'study', subjectId: s.id, title: s.name, colour: s.colour, why: `${formatMinutes(behind)} to go this week`, min: Math.min(min, behind), behind });
   }
 

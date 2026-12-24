@@ -84,13 +84,26 @@ export function quizItems(cards) {
 }
 
 /** Loose comparison for typed answers: case, accents, punctuation, spacing and a leading "the/a/an" don't matter. */
-export function normalizeAnswer(s = '') {
+function normalizeAnswer(s = '') {
   return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim().replace(/^(the|a|an) /, '');
 }
 
-/** 'right', 'close' (one small typo per ~6 letters) or 'wrong'. */
+/** Same symbols whichever keyboard they came from; accents on letters dropped, but not the line through ≠. */
+const plainSigns = (s) => String(s).normalize('NFD').replace(/(\p{L})[\u0300-\u036f]+/gu, '$1').normalize('NFC').toLowerCase()
+  .replace(/[‐‑‒–—−]/g, '-').replace(/[×·⋅]/g, '*').replace(/÷/g, '/').replace(/[‘’]/g, "'");
+
+/** Just the numbers and maths signs of an answer, in order. The hyphen in "well-known" isn't one. */
+const signsIn = (s) => (plainSigns(s).replace(/(\p{L}{2})-(?=\p{L}{2})/gu, '$1 ').match(/\d+(?:[.,:]\d+)*|[-+=*/^<>±√%≠≤≥∞]/g) || []).join(' ');
+
+/** For answers like "-3", "x+1" or "∅": everything counts except spaces, capitals and a full stop at the end. */
+const exact = (s) => plainSigns(s).trim().replace(/^(the|a|an) (?=\p{L}|\d)/u, '').replace(/\s+/g, '').replace(/(.)[.,;]$/u, '$1');
+
+/** 'right', 'close' (one small typo per ~6 letters) or 'wrong'. Numbers and maths signs must always match. */
 export function checkAnswer(typed, answer) {
+  const signs = signsIn(answer);
+  if (signsIn(typed) !== signs) return 'wrong';
+  if (!normalizeAnswer(answer) || (signs && !/\p{L}{3}/u.test(answer))) return exact(typed) === exact(answer) ? 'right' : 'wrong';
   const a = normalizeAnswer(typed), b = normalizeAnswer(answer);
   if (!a) return 'wrong';
   if (a === b) return 'right';

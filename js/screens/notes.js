@@ -254,7 +254,7 @@ export function openNoteEditor(existing, defaults = {}) {
     extra: isNew ? null : { icon: 'trash', label: 'Delete note', onClick: async (close) => {
       close();
       const removed = await store.deleteNote(note.id);
-      toast('Note deleted', { undo: () => store.saveNote({ ...removed, topicName: topic?.name || '' }) });
+      toast('Note deleted', { undo: () => store.restoreNote(removed) });
     } },
     onAction: async (close) => {
       compose();

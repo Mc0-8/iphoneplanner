@@ -3,19 +3,12 @@ import { esc, h, openSheet, toast } from '../ui.js';
 import * as store from '../store.js';
 import { state, SUBJECT_COLOURS } from '../store.js';
 import { todayKey, addDays, mondayOf, formatMinutes, shortDate } from '../dates.js';
+import { weekTarget } from '../scheduler.js';
 import { habitsSection } from './habits.js';
 import { statsSection, gradesField } from './stats.js';
 
 export const addLabel = 'Add subject';
 export const onAdd = () => openSubjectEditor(null);
-
-/** This week's target for a subject, including the exam boost (+50% in the 2 weeks before). */
-export function weekTarget(subject, monday = mondayOf(todayKey())) {
-  const sunday = addDays(monday, 6);
-  const boosted = state.tasks.some((t) => t.type === 'exam' && !t.completed && t.subjectId === subject.id &&
-    t.deadline >= monday && addDays(t.deadline, -14) <= sunday);
-  return { minutes: Math.round((subject.hoursPerWeek * 60 * (boosted ? 1.5 : 1)) / 15) * 15, boosted };
-}
 
 function streak() {
   const days = new Set(state.blocks.filter((b) => b.kind === 'study' && b.status === 'done').map((b) => b.date));
@@ -33,7 +26,7 @@ export function render(el) {
     const inWeek = state.blocks.filter((b) => b.kind === 'study' && b.subjectId === s.id && b.date >= monday && b.date <= sunday);
     const done = inWeek.filter((b) => b.status === 'done').reduce((n, b) => n + b.duration, 0);
     const planned = inWeek.filter((b) => b.status === 'planned').reduce((n, b) => n + b.duration, 0);
-    return { s, done, planned, ...weekTarget(s, monday) };
+    return { s, done, planned, ...weekTarget(state.tasks, s, monday) };
   });
   const left = rows.filter((r) => !store.isPaused(r.s)).reduce((n, r) => n + Math.max(0, r.minutes - r.done), 0);
   const paused = state.subjects.filter((s) => store.isPaused(s));

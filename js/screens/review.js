@@ -1,7 +1,6 @@
 // The 15-minute review: go through each topic's notes, flip through its flashcards, then rate it Easy / OK / Hard.
 
-import { icon } from '../icons.js';
-import { esc, h, openSheet, toast } from '../ui.js';
+import { esc, openSheet, toast } from '../ui.js';
 import * as store from '../store.js';
 import { state, flashcards, REVIEW_STEPS } from '../store.js';
 import { splitCards, joinCards, toggleTodo } from '../notes-format.js';

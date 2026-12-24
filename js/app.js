@@ -3,7 +3,7 @@
 import { icon } from './icons.js';
 import { toast } from './ui.js';
 import * as store from './store.js';
-import { requestPersistence } from './db.js';
+import { requestPersistence, available } from './db.js';
 import { applyTheme } from './theme.js';
 import { openTaskEditor } from './task-ui.js';
 import * as today from './screens/today.js';
@@ -129,12 +129,31 @@ export async function checkForUpdates() {
   return 'updating';
 }
 
+/* ---------- Saving went wrong ---------- */
+
+const unsaved = document.getElementById('unsaved');
+
+/** Stays on screen until everything is saved; toasts come and go. */
+function warnUnsaved() {
+  unsaved.innerHTML = '<span><strong>Not saved.</strong> Your latest changes are not stored on this phone yet.</span><button type="button">Try again</button>';
+  unsaved.hidden = false;
+  unsaved.querySelector('button').addEventListener('click', async () => {
+    try { await store.saveAll(); unsaved.hidden = true; toast('Everything is saved'); }
+    catch { toast('Still not saved. Keep the app open and try again.'); }
+  });
+}
+window.addEventListener('planner:unsaved', warnUnsaved);
+
 async function start() {
   await store.load();
   applyTheme(store.state.settings.theme);
   store.subscribe(render);
   render();
   requestPersistence();
+  if (!(await available())) {
+    unsaved.innerHTML = "<span><strong>Storage isn't working.</strong> Your data can't be shown, and anything you add now won't be kept. Close the app and open it again.</span>";
+    unsaved.hidden = false;
+  }
   import('./badge.js').then((m) => { store.subscribe(m.updateBadge); m.updateBadge(); });
 
   setupUpdates();
